@@ -2,34 +2,80 @@
 
 import { useState } from "react";
 import { BudgetBreakdown, SalaryDeductions } from "@/types";
+import { formatCurrency } from "@/lib/dateUtils";
 import styles from "./Salary.module.css";
 
 interface SalaryBreakdownProps {
   breakdown: BudgetBreakdown;
+  initialCustomDeductions?: Partial<SalaryDeductions>;
   onUpdateDeductions: (deductions: Partial<SalaryDeductions>) => Promise<void>;
   onNext: () => void;
   saving: boolean;
 }
 
-export function SalaryBreakdown({ breakdown, onUpdateDeductions, onNext, saving }: SalaryBreakdownProps) {
-  const [customDeductions, setCustomDeductions] = useState<Partial<SalaryDeductions>>({});
+const DEDUCTION_FIELDS: { key: keyof SalaryDeductions; label: string }[] = [
+  { key: "sss", label: "SSS (₱)" },
+  { key: "philHealth", label: "PhilHealth (₱)" },
+  { key: "pagIbig", label: "Pag-IBIG (₱)" },
+];
 
-  const handleDeductionChange = (key: keyof SalaryDeductions, value: string) => {
-    const numValue = parseFloat(value) || 0;
-    setCustomDeductions((prev) => ({
-      ...prev,
-      [key]: numValue,
-    }));
-  };
+export function SalaryBreakdown({
+  breakdown,
+  initialCustomDeductions,
+  onUpdateDeductions,
+  onNext,
+  saving,
+}: SalaryBreakdownProps) {
+  const [inputs, setInputs] = useState<Record<keyof SalaryDeductions, string>>({
+    sss:
+      initialCustomDeductions?.sss !== undefined
+        ? String(initialCustomDeductions.sss)
+        : "",
+    philHealth:
+      initialCustomDeductions?.philHealth !== undefined
+        ? String(initialCustomDeductions.philHealth)
+        : "",
+    pagIbig:
+      initialCustomDeductions?.pagIbig !== undefined
+        ? String(initialCustomDeductions.pagIbig)
+        : "",
+  });
+  const [error, setError] = useState<string | null>(null);
 
   const handleSaveDeductions = async () => {
-    if (Object.keys(customDeductions).length > 0) {
-      await onUpdateDeductions(customDeductions);
+    setError(null);
+    const nextCustom: Partial<SalaryDeductions> = {};
+
+    for (const { key } of DEDUCTION_FIELDS) {
+      const raw = inputs[key].trim();
+      if (raw === "") continue;
+      const parsed = parseFloat(raw);
+      if (Number.isNaN(parsed) || parsed < 0) {
+        setError("Deductions must be valid non-negative numbers.");
+        return;
+      }
+      nextCustom[key] = parsed;
     }
-    onNext();
+
+    const hadCustom =
+      initialCustomDeductions &&
+      Object.keys(initialCustomDeductions).length > 0;
+    const hasCustom = Object.keys(nextCustom).length > 0;
+
+    try {
+      if (hasCustom || hadCustom) {
+        await onUpdateDeductions(nextCustom);
+      }
+      onNext();
+    } catch {
+      setError("Failed to save deductions. Please try again.");
+    }
   };
 
-  const formatCurrency = (amount: number) => `₱${amount.toLocaleString("en-PH", { minimumFractionDigits: 2 })}`;
+  const totalDeductions =
+    breakdown.actualDeductions.sss +
+    breakdown.actualDeductions.philHealth +
+    breakdown.actualDeductions.pagIbig;
 
   return (
     <div className={styles.cardSpacing}>
@@ -39,97 +85,117 @@ export function SalaryBreakdown({ breakdown, onUpdateDeductions, onNext, saving 
         </div>
         <h2 className={styles.title}>Salary Breakdown</h2>
         <p className={styles.subtitle}>
-          Review your deductions and tax calculations. Customize if your actual contributions differ.
+          Review your deductions and tax calculations. Leave fields blank to use
+          standard rates.
         </p>
       </div>
 
       <div className={styles.gridTwo}>
         <div className={styles.allocationCard}>
           <h3 className={styles.allocationCardHeader}>
-            <span style={{ marginRight: '0.5rem' }}>💰</span>
-            Income & Deductions
+            <span style={{ marginRight: "0.5rem" }}>💰</span>
+            Income &amp; Deductions
           </h3>
-          <div style={{ display: 'grid', gap: '0.75rem' }}>
-            <div className={styles.flexBetween} style={{ borderBottom: '1px solid #2b2f3a', paddingBottom: '0.5rem' }}>
+          <div className={styles.summaryRows}>
+            <div className={`${styles.flexBetween} ${styles.dividerBottom}`}>
               <span className={styles.textMuted}>Gross Monthly Salary:</span>
-              <span className={`${styles.valuePrimary} ${styles.valueGreen}`}>{formatCurrency(breakdown.grossMonthly)}</span>
+              <span className={`${styles.valuePrimary} ${styles.valueGreen}`}>
+                {formatCurrency(breakdown.grossMonthly)}
+              </span>
             </div>
 
-            <div style={{ display: 'grid', gap: '0.5rem', paddingTop: '0.5rem' }}>
-              <div style={{ fontSize: '0.8rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: 'var(--text-muted)' }}>Mandatory Deductions:</div>
+            <div className={styles.deductionList}>
+              <div className={styles.sectionEyebrow}>Mandatory Deductions</div>
               <div className={styles.flexBetween}>
                 <span>SSS:</span>
                 <strong>{formatCurrency(breakdown.actualDeductions.sss)}</strong>
               </div>
               <div className={styles.flexBetween}>
                 <span>PhilHealth:</span>
-                <strong>{formatCurrency(breakdown.actualDeductions.philHealth)}</strong>
+                <strong>
+                  {formatCurrency(breakdown.actualDeductions.philHealth)}
+                </strong>
               </div>
               <div className={styles.flexBetween}>
                 <span>Pag-IBIG:</span>
-                <strong>{formatCurrency(breakdown.actualDeductions.pagIbig)}</strong>
+                <strong>
+                  {formatCurrency(breakdown.actualDeductions.pagIbig)}
+                </strong>
               </div>
-              <div className={styles.flexBetween} style={{ borderTop: '1px solid #2b2f3a', paddingTop: '0.5rem' }}>
+              <div className={`${styles.flexBetween} ${styles.dividerTop}`}>
                 <span>Total Deductions:</span>
-                <span style={{ color: '#f87171' }}>
-                  -{formatCurrency(breakdown.actualDeductions.sss + breakdown.actualDeductions.philHealth + breakdown.actualDeductions.pagIbig)}
+                <span className={styles.valueRed}>
+                  -{formatCurrency(totalDeductions)}
                 </span>
               </div>
             </div>
 
-            <div className={styles.flexBetween} style={{ paddingTop: '0.5rem' }}>
+            <div className={styles.flexBetween}>
               <span>Monthly Tax:</span>
-              <span style={{ color: '#f87171' }}>-{formatCurrency(breakdown.monthlyTax)}</span>
+              <span className={styles.valueRed}>
+                -{formatCurrency(breakdown.monthlyTax)}
+              </span>
             </div>
 
-            <div className={styles.flexBetween} style={{ borderTop: '2px solid #34d399', paddingTop: '0.75rem', fontWeight: 'bold', fontSize: '1.1rem' }}>
-              <span style={{ color: '#0f766e' }}>Net Monthly Income:</span>
-              <span style={{ color: '#22c55e' }}>{formatCurrency(breakdown.netMonthly)}</span>
+            <div className={`${styles.flexBetween} ${styles.netRow}`}>
+              <span>Net Monthly Income:</span>
+              <span className={styles.valueGreen}>
+                {formatCurrency(breakdown.netMonthly)}
+              </span>
             </div>
           </div>
         </div>
 
         <div className={styles.allocationCard}>
           <h3 className={styles.allocationCardHeader}>
-            <span style={{ marginRight: '0.5rem' }}>⚙️</span>
+            <span style={{ marginRight: "0.5rem" }}>⚙️</span>
             Customize Deductions
           </h3>
-          <p style={{ fontSize: '0.9rem', color: 'var(--text-muted)', marginBottom: '1rem' }}>
-            If your actual deductions differ from standard rates, enter your real amounts here.
+          <p className={styles.helperText} style={{ marginBottom: "1rem" }}>
+            Enter your actual monthly contributions if they differ from standard
+            rates. Clear a field to revert to the standard rate.
           </p>
 
-          <div style={{ display: 'grid', gap: '1rem' }}>
-            {(['sss', 'philHealth', 'pagIbig'] as const).map((key) => {
-              const name = key === 'sss' ? 'SSS (₱)' : key === 'philHealth' ? 'PhilHealth (₱)' : 'Pag-IBIG (₱)';
-              const value = customDeductions[key] || '';
-              const placeholder = `Standard: ${formatCurrency(breakdown.standardDeductions[key])}`;
-
-              return (
-                <div key={key}>
-                  <label className={styles.label}>{name}</label>
-                  <div style={{ position: 'relative' }}>
-                    <span style={{ position: 'absolute', left: '0.7rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)' }}>₱</span>
-                    <input
-                      type="number"
-                      value={value}
-                      onChange={(e) => handleDeductionChange(key, e.target.value)}
-                      placeholder={placeholder}
-                      className={`${styles.input} ${styles.inputFocus}`}
-                      style={{ paddingLeft: '2rem' }}
-                      min="0"
-                      step="0.01"
-                    />
-                  </div>
+          <div className={styles.formStack}>
+            {DEDUCTION_FIELDS.map(({ key, label }) => (
+              <div key={key}>
+                <label htmlFor={`deduction-${key}`} className={styles.label}>
+                  {label}
+                </label>
+                <div className={styles.currencyField}>
+                  <span className={styles.currencyPrefix} aria-hidden="true">
+                    ₱
+                  </span>
+                  <input
+                    id={`deduction-${key}`}
+                    type="number"
+                    value={inputs[key]}
+                    onChange={(e) =>
+                      setInputs((prev) => ({ ...prev, [key]: e.target.value }))
+                    }
+                    placeholder={`Standard: ${formatCurrency(
+                      breakdown.standardDeductions[key]
+                    )}`}
+                    className={`${styles.input} ${styles.currencyInput} ${styles.inputFocus}`}
+                    min="0"
+                    step="0.01"
+                  />
                 </div>
-              );
-            })}
+              </div>
+            ))}
           </div>
+          {error && <p className={styles.errorText}>{error}</p>}
         </div>
       </div>
 
-      <div className={styles.textCenter}>
-        <button onClick={handleSaveDeductions} disabled={saving} className={`${styles.btnPrimary} ${saving ? styles.btnDisabled : ""}`}>
-          {saving ? 'Saving...' : 'Continue to Budget Allocation →'}
+      <div className={styles.textCenter} style={{ marginTop: "1.5rem" }}>
+        <button
+          type="button"
+          onClick={handleSaveDeductions}
+          disabled={saving}
+          className={`${styles.btnPrimary} ${saving ? styles.btnDisabled : ""}`}
+        >
+          {saving ? "Saving..." : "Continue to Budget Allocation →"}
         </button>
       </div>
     </div>

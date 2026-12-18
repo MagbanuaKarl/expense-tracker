@@ -1,35 +1,21 @@
 "use client";
 
-import { useState } from "react";
-import { useAuth } from "@/features/auth/hooks/useAuth";
+import { useAuth, DEMO_USER } from "@/features/auth/hooks/useAuth";
 import { LoginPage } from "@/features/auth/components/LoginPage";
 import { Dashboard } from "@/features/expenses/components/Dashboard";
 
 export default function Home() {
-  const { user, loading } = useAuth();
-  const [demoMode, setDemoMode] = useState(false);
+  const { user, loading, isDemo, enterDemo } = useAuth();
 
   if (loading) {
     return <AppLoader />;
   }
 
-  if (!user && !demoMode) {
-    return <LoginPage onDemo={() => setDemoMode(true)} />;
+  if (!user && !isDemo) {
+    return <LoginPage onDemo={enterDemo} />;
   }
 
-  const demoUser = {
-    uid: "demo",
-    displayName: "Demo User",
-    photoURL: "",
-  } as unknown as import("firebase/auth").User;
-
-  return (
-    <Dashboard
-      user={user ?? demoUser}
-      isDemo={demoMode}
-      onExitDemo={() => setDemoMode(false)}
-    />
-  );
+  return <Dashboard user={user ?? DEMO_USER} />;
 }
 
 function AppLoader() {
@@ -52,7 +38,6 @@ function AppLoader() {
       >
         ◈
       </span>
-      <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
     </div>
   );
 }

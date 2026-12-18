@@ -1,4 +1,12 @@
-import { format, getISOWeek, getYear, parseISO } from "date-fns";
+import {
+  addWeeks,
+  format,
+  getISOWeek,
+  getISOWeekYear,
+  parseISO,
+  startOfISOWeek,
+  subWeeks,
+} from "date-fns";
 
 /**
  * Convert a YYYY-MM-DD string to month key: "YYYY-MM"
@@ -13,15 +21,18 @@ export function dateToMonth(dateStr: string): string {
 export function dateToWeek(dateStr: string): string {
   const date = parseISO(dateStr);
   const week = getISOWeek(date);
-  const year = getYear(date);
-  // Handle year boundary: Dec week 1 = next year
-  const isoYear =
-    week === 1 && date.getMonth() === 11
-      ? year + 1
-      : week >= 52 && date.getMonth() === 0
-      ? year - 1
-      : year;
+  const isoYear = getISOWeekYear(date);
   return `${isoYear}-W${String(week).padStart(2, "0")}`;
+}
+
+/**
+ * Convert an ISO week key ("YYYY-W##") to the Monday of that ISO week.
+ * Jan 4 is always in ISO week 1 by ISO 8601 definition.
+ */
+function isoWeekKeyToDate(weekKey: string): Date {
+  const [year, weekNum] = weekKey.split("-W").map(Number);
+  const week1Start = startOfISOWeek(new Date(year, 0, 4));
+  return addWeeks(week1Start, weekNum - 1);
 }
 
 /**
@@ -65,8 +76,7 @@ export function formatWeek(weekKey: string): string {
  */
 export function prevMonth(monthKey: string): string {
   const [year, month] = monthKey.split("-").map(Number);
-  const date = new Date(year, month - 2, 1);
-  return format(date, "yyyy-MM");
+  return format(new Date(year, month - 2, 1), "yyyy-MM");
 }
 
 /**
@@ -74,35 +84,33 @@ export function prevMonth(monthKey: string): string {
  */
 export function nextMonth(monthKey: string): string {
   const [year, month] = monthKey.split("-").map(Number);
-  const date = new Date(year, month, 1);
-  return format(date, "yyyy-MM");
+  return format(new Date(year, month, 1), "yyyy-MM");
 }
 
 /**
- * Get previous week key
+ * Get previous ISO week key
  */
 export function prevWeek(weekKey: string): string {
-  const [year, weekNum] = weekKey.split("-W").map(Number);
-  const date = new Date(year, 0, 1 + (weekNum - 2) * 7);
-  return dateToWeek(format(date, "yyyy-MM-dd"));
+  const prev = subWeeks(isoWeekKeyToDate(weekKey), 1);
+  return dateToWeek(format(prev, "yyyy-MM-dd"));
 }
 
 /**
- * Get next week key
+ * Get next ISO week key
  */
 export function nextWeek(weekKey: string): string {
-  const [year, weekNum] = weekKey.split("-W").map(Number);
-  const date = new Date(year, 0, 1 + weekNum * 7);
-  return dateToWeek(format(date, "yyyy-MM-dd"));
+  const next = addWeeks(isoWeekKeyToDate(weekKey), 1);
+  return dateToWeek(format(next, "yyyy-MM-dd"));
 }
 
 /**
- * Format currency
+ * Format currency (PHP)
  */
 export function formatCurrency(amount: number): string {
   return new Intl.NumberFormat("en-PH", {
     style: "currency",
     currency: "PHP",
     minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
   }).format(amount);
 }

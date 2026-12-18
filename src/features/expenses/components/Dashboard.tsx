@@ -1,9 +1,16 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useMemo, useRef, useEffect } from "react";
+import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
 import { User } from "firebase/auth";
-import { Expense, ExpenseCategory, ExpenseFilters, ReportPeriod } from "@/types";
+import {
+  Expense,
+  ExpenseCategory,
+  EXPENSE_CATEGORIES,
+  ExpenseFilters,
+  ReportPeriod,
+} from "@/types";
 import { currentMonth, currentWeek } from "@/lib/dateUtils";
 import { useExpenses } from "@/features/expenses/hooks/useExpenses";
 import { useReport } from "@/features/reports/hooks/useReport";
@@ -13,17 +20,14 @@ import { ExpenseList } from "@/features/expenses/components/ExpenseList";
 import { SummaryCard } from "@/features/reports/components/SummaryCard";
 import { CategoryBreakdown } from "@/features/reports/components/CategoryBreakdown";
 import { PeriodNavigator } from "@/features/reports/components/PeriodNavigator";
-import { signOut } from "@/features/auth/services/authService";
 import { TopBar } from "@/components/TopBar";
 import styles from "./Dashboard.module.css";
 
 interface DashboardProps {
   user: User;
-  isDemo?: boolean;
-  onExitDemo?: () => void;
 }
 
-export function Dashboard({ user, isDemo, onExitDemo }: DashboardProps) {
+export function Dashboard({ user }: DashboardProps) {
   const [period, setPeriod] = useState<ReportPeriod>("monthly");
   const [periodValue, setPeriodValue] = useState(currentMonth());
   const [categoryFilter, setCategoryFilter] = useState<
@@ -31,35 +35,48 @@ export function Dashboard({ user, isDemo, onExitDemo }: DashboardProps) {
   >(undefined);
   const [showForm, setShowForm] = useState(false);
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
+  const [notification, setNotification] = useState<string | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const filters: ExpenseFilters = {
-    period,
-    value: periodValue,
-    category: categoryFilter,
-  };
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
 
-  // Fetch all expenses for the period (without category filter) for report
-  const allFilters: ExpenseFilters = { period, value: periodValue };
+  const periodFilters: ExpenseFilters = useMemo(
+    () => ({ period, value: periodValue }),
+    [period, periodValue]
+  );
+
+  // Single Firestore query for the active period; filter by category in memory
   const {
     expenses: allExpenses,
-    refresh: refreshAll,
-  } = useExpenses(user.uid, allFilters);
-
-  // Fetch filtered expenses for list
-  const {
-    expenses,
     loading,
     error,
     addExpense,
     editExpense,
     removeExpense,
-    refresh: refreshFiltered,
-  } = useExpenses(user.uid, filters);
+  } = useExpenses(user.uid, periodFilters);
 
-  const [notification, setNotification] = useState<string | null>(null);
+  const filteredExpenses = useMemo(
+    () =>
+      categoryFilter
+        ? allExpenses.filter((e) => e.category === categoryFilter)
+        : allExpenses,
+    [allExpenses, categoryFilter]
+  );
+
+  const availableCategories = useMemo(
+    () =>
+      EXPENSE_CATEGORIES.filter((cat) =>
+        allExpenses.some((e) => e.category === cat)
+      ),
+    [allExpenses]
+  );
 
   const report = useReport(allExpenses, periodValue);
-  const { hasSalaryData } = useSalary();
+  const { hasSalaryData, loading: salaryLoading } = useSalary();
 
   function handlePeriodChange(newPeriod: ReportPeriod) {
     setPeriod(newPeriod);
@@ -85,50 +102,39 @@ export function Dashboard({ user, isDemo, onExitDemo }: DashboardProps) {
   }
 
   function showNotification(message: string) {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     setNotification(message);
-    setTimeout(() => setNotification(null), 3000);
+    toastTimerRef.current = setTimeout(() => {
+      setNotification(null);
+      toastTimerRef.current = null;
+    }, 3000);
   }
 
   async function handleFormSubmit(input: Parameters<typeof addExpense>[0]) {
-    try {
-      if (editingExpense) {
-        await editExpense(editingExpense.id, input);
-        showNotification("Expense updated successfully");
-      } else {
-        await addExpense(input);
-        showNotification("Expense added successfully");
-      }
-      refreshAll();
-      refreshFiltered();
-    } catch (err) {
-      console.error(err);
-      showNotification("Something went wrong. Please try again.");
-    } finally {
-      handleCloseForm();
+    if (editingExpense) {
+      await editExpense(editingExpense.id, input);
+      showNotification("Expense updated successfully");
+    } else {
+      await addExpense(input);
+      showNotification("Expense added successfully");
     }
+    handleCloseForm();
   }
 
   async function handleDeleteExpense(id: string) {
-    await removeExpense(id);
-    refreshAll();
-    refreshFiltered();
-    showNotification("Expense deleted successfully");
-  }
-
-  async function handleSignOut() {
-    if (isDemo && onExitDemo) {
-      onExitDemo();
-      return;
+    try {
+      await removeExpense(id);
+      showNotification("Expense deleted successfully");
+    } catch (err) {
+      console.error(err);
+      showNotification("Failed to delete expense. Please try again.");
     }
-
-    await signOut();
   }
 
   return (
     <div className={styles.shell}>
-      <TopBar isDemo={isDemo} onExitDemo={onExitDemo} currentPage="expenses" />
+      <TopBar currentPage="expenses" />
 
-      {/* Content */}
       <main className={styles.main}>
         <div className={styles.content}>
           <AnimatePresence>
@@ -144,7 +150,7 @@ export function Dashboard({ user, isDemo, onExitDemo }: DashboardProps) {
               </motion.div>
             )}
           </AnimatePresence>
-          {/* Period navigation */}
+
           <PeriodNavigator
             period={period}
             value={periodValue}
@@ -152,42 +158,34 @@ export function Dashboard({ user, isDemo, onExitDemo }: DashboardProps) {
             onValueChange={handlePeriodValueChange}
           />
 
-          {/* Salary Setup Notification */}
-          {!hasSalaryData && (
-            <div className="mb-6 bg-gradient-to-r from-blue-500 to-purple-600 rounded-xl p-6 text-white shadow-lg">
-              <div className="flex items-start justify-between">
-                <div className="flex-1">
-                  <div className="flex items-center mb-3">
-                    <span className="text-2xl mr-3">🎯</span>
-                    <h3 className="text-lg font-bold">Set up your salary and budget</h3>
-                  </div>
-                  <p className="text-blue-100 mb-4 leading-relaxed">
-                    Create a personalized budget based on your after-tax income and track your spending against your financial goals.
-                  </p>
-                  <a
-                    href="/salary"
-                    className="inline-flex items-center px-4 py-2 bg-white text-blue-600 font-semibold rounded-lg hover:bg-blue-50 transition-colors duration-200 shadow-sm"
-                  >
-                    <span className="mr-2">🚀</span>
-                    Set up salary & budget
-                  </a>
+          {!salaryLoading && !hasSalaryData && (
+            <div className={styles.salaryBanner}>
+              <div className={styles.salaryBannerBody}>
+                <div className={styles.salaryBannerHeader}>
+                  <span className={styles.salaryBannerIcon} aria-hidden="true">
+                    ◈
+                  </span>
+                  <h3 className={styles.salaryBannerTitle}>
+                    Set up your salary &amp; budget
+                  </h3>
                 </div>
-                <div className="ml-6 flex-shrink-0 hidden sm:block">
-                  <div className="w-20 h-20 bg-white/20 rounded-full flex items-center justify-center">
-                    <span className="text-3xl">💰</span>
-                  </div>
-                </div>
+                <p className={styles.salaryBannerText}>
+                  Calculate your Philippine after-tax income and track monthly
+                  spending against your necessities, savings, and discretionary
+                  targets.
+                </p>
+                <Link href="/salary" className={styles.salaryBannerCta}>
+                  Configure budget →
+                </Link>
               </div>
             </div>
           )}
 
-          {/* Summary + breakdown */}
           <div className={styles.reportGrid}>
             <SummaryCard report={report} period={period} />
             <CategoryBreakdown report={report} />
           </div>
 
-          {/* Expense list section */}
           <div className={styles.listSection}>
             <div className={styles.listHeader}>
               <h2 className={styles.listTitle}>Transactions</h2>
@@ -200,7 +198,8 @@ export function Dashboard({ user, isDemo, onExitDemo }: DashboardProps) {
             </div>
 
             <ExpenseList
-              expenses={expenses}
+              expenses={filteredExpenses}
+              availableCategories={availableCategories}
               loading={loading}
               error={error}
               categoryFilter={categoryFilter}
@@ -212,7 +211,6 @@ export function Dashboard({ user, isDemo, onExitDemo }: DashboardProps) {
         </div>
       </main>
 
-      {/* Expense form modal */}
       {showForm && (
         <ExpenseForm
           initialValues={editingExpense ?? undefined}

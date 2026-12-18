@@ -82,9 +82,13 @@ export async function updateExpense(
     throw new Error("Amount must be greater than 0");
   }
 
-  const updates: Record<string, unknown> = { ...input };
+  const updates: Record<string, unknown> = {};
 
-  if (input.date) {
+  if (input.amount !== undefined) updates.amount = input.amount;
+  if (input.category !== undefined) updates.category = input.category;
+  if ("note" in input) updates.note = input.note ?? "";
+  if (input.date !== undefined) {
+    updates.date = input.date;
     updates.month = dateToMonth(input.date);
     updates.week = dateToWeek(input.date);
   }

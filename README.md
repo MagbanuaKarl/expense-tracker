@@ -25,11 +25,12 @@ A clean, scalable expense tracker built with **Next.js 14 (App Router)**, **Fire
 ## Features
 
 - **Google Authentication** via Firebase Auth
-- **Demo mode (pre-signup)** — try adding/editing/deleting expenses before login (non-persistent)
+- **Demo mode (pre-signup)** — try expenses & budget planning before login (non-persistent)
 - **Add / Edit / Delete** expenses with validation
 - **19 fixed categories** — strictly validated, no custom entries
 - **Monthly & Weekly views** — navigate any past period
 - **Dashboard** — total spending, category breakdown with visual bars, top spending category
+- **Salary & Budget Planner** (`/salary`) — Philippine TRAIN tax & mandatory deduction calculator (SSS, PhilHealth, Pag-IBIG), custom overrides, and budget allocation tracking
 - **Category filter** on the transaction list
 - **Indexed Firestore queries** — fast even with thousands of records
 - **Feature-based architecture** — each domain owns its components, hooks, and services
@@ -202,37 +203,7 @@ Open [http://localhost:3000](http://localhost:3000).
 
 ### Step 4 — Deploy Firestore Rules
 
-In the Firebase Console → Firestore → **Rules** tab, paste the contents of `firestore.rules`:
-
-```
-rules_version = '2';
-service cloud.firestore {
-  match /databases/{database}/documents {
-    match /expenses/{expenseId} {
-      allow read, delete: if request.auth != null
-        && resource.data.userId == request.auth.uid;
-
-      allow create: if request.auth != null
-        && request.resource.data.userId == request.auth.uid
-        && request.resource.data.amount is number
-        && request.resource.data.amount > 0
-        && request.resource.data.category is string
-        && request.resource.data.date is string
-        && request.resource.data.month is string
-        && request.resource.data.week is string
-        && request.resource.data.createdAt is timestamp;
-
-      allow update: if request.auth != null
-        && resource.data.userId == request.auth.uid
-        && request.resource.data.userId == request.auth.uid
-        && request.resource.data.amount is number
-        && request.resource.data.amount > 0
-        && request.resource.data.category is string
-        && request.resource.data.date is string;
-    }
-  }
-}
-```
+In the Firebase Console → Firestore → **Rules** tab, paste the contents of `firestore.rules` (or deploy via `firebase deploy --only firestore:rules`). The rules enforce per-user ownership isolation, strict field allow-lists, category allow-lists, size/range bounds, and immutable `createdAt`/`userId` fields for both `expenses` and `salaries`.
 
 Click **Publish**.
 
@@ -442,10 +413,13 @@ The architecture is designed to grow. Here's how to add common features:
 npm run dev
 
 # Type check
-npx tsc --noEmit
+npm run typecheck
 
 # Lint
 npm run lint
+
+# Unit tests
+npm test
 
 # Use Firebase Emulator (optional, for offline dev)
 npm i -g firebase-tools

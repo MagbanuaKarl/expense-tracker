@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 import { motion } from "framer-motion";
 import { Expense } from "@/types";
 import { formatCurrency } from "@/lib/dateUtils";
@@ -15,14 +15,25 @@ interface ExpenseItemProps {
 
 export function ExpenseItem({ expense, onEdit, onDelete }: ExpenseItemProps) {
   const [confirming, setConfirming] = useState(false);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const meta = CATEGORY_META[expense.category];
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    };
+  }, []);
 
   function handleDelete() {
     if (confirming) {
+      if (timerRef.current) clearTimeout(timerRef.current);
       onDelete(expense.id);
     } else {
       setConfirming(true);
-      setTimeout(() => setConfirming(false), 2500);
+      timerRef.current = setTimeout(() => {
+        setConfirming(false);
+        timerRef.current = null;
+      }, 2500);
     }
   }
 

@@ -1,45 +1,218 @@
 rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// This security rules file assumes the following data structures:
+//
+// Collection: expenses
+// Document ID: auto-generated expenseId
+// Fields:
+//   - userId: string (required, immutable, must equal request.auth.uid) - Owner's Firebase Auth UID
+//   - amount: number (required, > 0 and <= 1000000000) - Expense amount
+//   - category: string (required, one of 19 allowed EXPENSE_CATEGORIES) - Expense category
+//   - note: string (optional, max 200 chars) - Optional expense note
+//   - date: string (required, YYYY-MM-DD format) - Expense date
+//   - month: string (required, YYYY-MM format) - Derived month key for queries
+//   - week: string (required, YYYY-W## format) - Derived ISO week key for queries
+//   - createdAt: timestamp (required, immutable, == request.time on create) - Creation timestamp
+//
+// Collection: salaries
+// Document ID: {userId} (must equal request.auth.uid)
+// Fields:
+//   - monthlySalary: number (required, > 0 and <= 1000000000) - Gross monthly salary
+//   - allocations: map (required, exact keys: necessities, savings, discretionary;
+//       each number 0..100, sum == 100) - Budget allocation percentages
+//   - customDeductions: map (optional, keys subset of: sss, philHealth, pagIbig;
+//       each present value number >= 0 and <= 1000000000) - Custom deduction overrides
+//   - createdAt: timestamp (required, immutable) - Creation timestamp
+//   - updatedAt: timestamp (required) - Last update timestamp
+//
+// ===============================================================
+
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /expenses/{expenseId} {
-      // Only authenticated users can read/write their own expenses
-      allow read, delete: if request.auth != null
-        && resource.data.userId == request.auth.uid;
 
-      allow create: if request.auth != null
-        && request.resource.data.userId == request.auth.uid
-        && request.resource.data.amount is number
-        && request.resource.data.amount > 0
-        && request.resource.data.category is string
-        && request.resource.data.date is string
-        && request.resource.data.month is string
-        && request.resource.data.week is string
-        && request.resource.data.createdAt is timestamp;
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
 
-      allow update: if request.auth != null
-        && resource.data.userId == request.auth.uid
-        && request.resource.data.userId == request.auth.uid
-        && request.resource.data.amount is number
-        && request.resource.data.amount > 0
-        && request.resource.data.category is string
-        && request.resource.data.date is string;
+    // Check if the request is from an authenticated user
+    function isAuthenticated() {
+      return request.auth != null;
     }
 
-    match /salaries/{userId} {
-      // Only authenticated users can read their own salary data
-      allow read: if request.auth != null && request.auth.uid == userId;
+    // Check if the authenticated user owns the path-scoped document
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
 
-      // Only authenticated users can write their own salary data with validation
-      allow write: if request.auth != null
-        && request.auth.uid == userId
-        && request.resource.data.monthlySalary is number
-        && request.resource.data.monthlySalary > 0
-        && request.resource.data.allocations is map
-        && request.resource.data.allocations.necessities is number
-        && request.resource.data.allocations.savings is number
-        && request.resource.data.allocations.discretionary is number
-        && request.resource.data.createdAt is timestamp
-        && request.resource.data.updatedAt is timestamp;
+    // Check if the authenticated user owns the existing expense document
+    function isExpenseOwner() {
+      return isAuthenticated() && resource.data.userId == request.auth.uid;
+    }
+
+    // Ensure the document contains only the allowed fields
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    // Ensure all required fields are present
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    // Ensure immutable fields have not been modified on update
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // Validate a positive monetary amount with an upper bound
+    function isValidPositiveAmount(val) {
+      return val is number && val > 0 && val <= 1000000000;
+    }
+
+    // Validate expense category against the 19 allowed enum values
+    function isValidCategory(category) {
+      return category is string && category in [
+        'Food',
+        'Transportation',
+        'Bills',
+        'Housing',
+        'Utilities',
+        'Healthcare',
+        'Insurance',
+        'Education',
+        'Shopping',
+        'Entertainment',
+        'Travel',
+        'Savings',
+        'Investments',
+        'Debt',
+        'Subscriptions',
+        'Personal Care',
+        'Gifts & Donations',
+        'Miscellaneous',
+        'Luxury'
+      ];
+    }
+
+    // Validate date string format (YYYY-MM-DD)
+    function isValidDateString(val) {
+      return val is string && val.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    // Validate month string format (YYYY-MM)
+    function isValidMonthString(val) {
+      return val is string && val.matches('^\\d{4}-\\d{2}$');
+    }
+
+    // Validate ISO week string format (YYYY-W##)
+    function isValidWeekString(val) {
+      return val is string && val.matches('^\\d{4}-W\\d{2}$');
+    }
+
+    // Validate optional expense note (bounded to 200 characters)
+    function isValidOptionalNote(data) {
+      return !('note' in data) || (data.note is string && data.note.size() <= 200);
+    }
+
+    // Validate salary budget allocations map (exact keys, 0..100 each, sum == 100)
+    function isValidAllocations(alloc) {
+      return alloc is map &&
+        alloc.keys().hasOnly(['necessities', 'savings', 'discretionary']) &&
+        alloc.keys().hasAll(['necessities', 'savings', 'discretionary']) &&
+        alloc.necessities is number && alloc.necessities >= 0 && alloc.necessities <= 100 &&
+        alloc.savings is number && alloc.savings >= 0 && alloc.savings <= 100 &&
+        alloc.discretionary is number && alloc.discretionary >= 0 && alloc.discretionary <= 100 &&
+        (alloc.necessities + alloc.savings + alloc.discretionary) == 100;
+    }
+
+    // Validate optional customDeductions map
+    function isValidCustomDeductions(cd) {
+      return cd is map &&
+        cd.keys().hasOnly(['sss', 'philHealth', 'pagIbig']) &&
+        (!('sss' in cd) || (cd.sss is number && cd.sss >= 0 && cd.sss <= 1000000000)) &&
+        (!('philHealth' in cd) || (cd.philHealth is number && cd.philHealth >= 0 && cd.philHealth <= 1000000000)) &&
+        (!('pagIbig' in cd) || (cd.pagIbig is number && cd.pagIbig >= 0 && cd.pagIbig <= 1000000000));
+    }
+
+    // ===============================================================
+    // Domain Validators (Called in BOTH create and update)
+    // ===============================================================
+
+    function isValidExpense(data) {
+      return hasOnlyAllowedFields([
+          'userId', 'amount', 'category', 'note', 'date', 'month', 'week', 'createdAt'
+        ]) &&
+        hasRequiredFields([
+          'userId', 'amount', 'category', 'date', 'month', 'week', 'createdAt'
+        ]) &&
+        data.userId is string &&
+        data.userId == request.auth.uid &&
+        isValidPositiveAmount(data.amount) &&
+        isValidCategory(data.category) &&
+        isValidOptionalNote(data) &&
+        isValidDateString(data.date) &&
+        isValidMonthString(data.month) &&
+        isValidWeekString(data.week) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidSalary(data) {
+      return hasOnlyAllowedFields([
+          'monthlySalary', 'allocations', 'customDeductions', 'createdAt', 'updatedAt'
+        ]) &&
+        hasRequiredFields([
+          'monthlySalary', 'allocations', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidPositiveAmount(data.monthlySalary) &&
+        isValidAllocations(data.allocations) &&
+        (!('customDeductions' in data) || isValidCustomDeductions(data.customDeductions)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // Expenses: strict per-user ownership and full schema validation
+    match /expenses/{expenseId} {
+      allow read: if isExpenseOwner();
+
+      allow create: if isAuthenticated() &&
+        isValidExpense(request.resource.data) &&
+        request.resource.data.createdAt == request.time;
+
+      allow update: if isExpenseOwner() &&
+        isValidExpense(request.resource.data) &&
+        areImmutableFieldsUnchanged(['userId', 'createdAt']) &&
+        request.resource.data.userId == resource.data.userId &&
+        request.resource.data.createdAt == resource.data.createdAt;
+
+      allow delete: if isExpenseOwner();
+    }
+
+    // Salaries: user-UID keyed document with strict ownership and schema validation
+    match /salaries/{userId} {
+      allow read: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+        isValidSalary(request.resource.data);
+
+      allow update: if isOwner(userId) &&
+        isValidSalary(request.resource.data) &&
+        areImmutableFieldsUnchanged(['createdAt']) &&
+        request.resource.data.createdAt == resource.data.createdAt;
+
+      allow delete: if isOwner(userId);
+    }
+
+    // Default deny-all fallback for any other path
+    match /{document=**} {
+      allow read, write: if false;
     }
   }
 }

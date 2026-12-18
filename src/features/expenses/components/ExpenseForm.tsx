@@ -78,10 +78,11 @@ export function ExpenseForm({
 
         <form className={styles.form} onSubmit={handleSubmit}>
           <div className={styles.field}>
-            <label className={styles.label}>Amount</label>
+            <label htmlFor="expense-amount" className={styles.label}>Amount</label>
             <div className={styles.amountWrapper}>
               <span className={styles.currencySymbol}>₱</span>
               <input
+                id="expense-amount"
                 className={styles.amountInput}
                 type="number"
                 value={amount}
@@ -96,8 +97,9 @@ export function ExpenseForm({
           </div>
 
           <div className={styles.field}>
-            <label className={styles.label}>Category</label>
+            <label htmlFor="expense-category" className={styles.label}>Category</label>
             <select
+              id="expense-category"
               className={styles.select}
               value={category}
               onChange={(e) => setCategory(e.target.value as typeof category)}
@@ -111,8 +113,9 @@ export function ExpenseForm({
           </div>
 
           <div className={styles.field}>
-            <label className={styles.label}>Date</label>
+            <label htmlFor="expense-date" className={styles.label}>Date</label>
             <input
+              id="expense-date"
               className={styles.input}
               type="date"
               value={date}
@@ -122,10 +125,11 @@ export function ExpenseForm({
           </div>
 
           <div className={styles.field}>
-            <label className={styles.label}>
+            <label htmlFor="expense-note" className={styles.label}>
               Note <span className={styles.optional}>(optional)</span>
             </label>
             <input
+              id="expense-note"
               className={styles.input}
               type="text"
               value={note}

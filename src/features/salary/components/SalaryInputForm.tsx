@@ -10,26 +10,41 @@ interface SalaryInputFormProps {
   saving: boolean;
 }
 
-export function SalaryInputForm({ initialData, onSave, saving }: SalaryInputFormProps) {
-  const [monthlySalary, setMonthlySalary] = useState(initialData?.monthlySalary?.toString() || "");
+export function SalaryInputForm({
+  initialData,
+  onSave,
+  saving,
+}: SalaryInputFormProps) {
+  const [monthlySalary, setMonthlySalary] = useState(
+    initialData?.monthlySalary?.toString() ?? ""
+  );
+  const [error, setError] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setError(null);
 
     const salary = parseFloat(monthlySalary);
-    if (!salary || salary <= 0) {
-      alert("Please enter a valid monthly salary.");
+    if (Number.isNaN(salary) || salary <= 0) {
+      setError("Please enter a valid monthly salary greater than 0.");
       return;
     }
 
-    await onSave({
-      monthlySalary: salary,
-      allocations: initialData?.allocations || {
-        necessities: 50,
-        savings: 20,
-        discretionary: 30,
-      },
-    });
+    try {
+      await onSave({
+        monthlySalary: salary,
+        ...(initialData?.customDeductions
+          ? { customDeductions: initialData.customDeductions }
+          : {}),
+        allocations: initialData?.allocations ?? {
+          necessities: 50,
+          savings: 20,
+          discretionary: 30,
+        },
+      });
+    } catch {
+      setError("Failed to save salary. Please try again.");
+    }
   };
 
   return (
@@ -40,48 +55,50 @@ export function SalaryInputForm({ initialData, onSave, saving }: SalaryInputForm
         </div>
         <h2 className={styles.title}>Enter Your Monthly Salary</h2>
         <p className={styles.subtitle}>
-          Let's start by understanding your income. We'll calculate your take-home pay and help you allocate it wisely.
+          Enter your gross monthly income to calculate your take-home pay and
+          build your budget allocation.
         </p>
       </div>
 
-      <form onSubmit={handleSubmit} className={styles.container}>
-        <div className={styles.cardSpacing}>
+      <form onSubmit={handleSubmit} className={styles.formStack}>
+        <div className={styles.fieldGroup}>
           <label htmlFor="monthlySalary" className={styles.label}>
             Monthly Salary (₱)
           </label>
-          <div className="relative">
-            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-              <span className={styles.textMuted}>₱</span>
-            </div>
+          <div className={styles.currencyField}>
+            <span className={styles.currencyPrefix} aria-hidden="true">
+              ₱
+            </span>
             <input
               type="number"
               id="monthlySalary"
               value={monthlySalary}
               onChange={(e) => setMonthlySalary(e.target.value)}
               placeholder="0.00"
-              className={`${styles.input} ${styles.inputFocus}`}
-              min="0"
+              className={`${styles.input} ${styles.currencyInput} ${styles.inputFocus}`}
+              min="0.01"
               step="0.01"
               required
             />
           </div>
-          <p className={styles.textMuted}>
+          <p className={styles.helperText}>
             This is your gross monthly salary before deductions and taxes.
           </p>
+          {error && <p className={styles.errorText}>{error}</p>}
         </div>
 
         <div className={styles.helpCard}>
           <div className={styles.flexRow}>
-            <div className={styles.iconCircle} style={{ width: '40px', height: '40px' }}>
+            <div className={styles.iconCircleSmall}>
               <span>ℹ️</span>
             </div>
             <div>
               <h3 className={styles.allocationCardHeader}>What happens next?</h3>
-              <ul style={{ fontSize: '0.9rem', color: 'var(--text-muted)', marginTop: '0.5rem', lineHeight: '1.4' }}>
-                <li style={{ marginBottom: '0.35rem' }}>• We'll calculate your after-tax income using Philippine tax rates</li>
-                <li style={{ marginBottom: '0.35rem' }}>• You'll see a breakdown of mandatory deductions (SSS, PhilHealth, Pag-IBIG)</li>
-                <li style={{ marginBottom: '0.35rem' }}>• You can customize these deductions if they differ from standard rates</li>
-                <li>• You'll allocate percentages for necessities, savings, and discretionary spending</li>
+              <ul className={styles.bulletList}>
+                <li>We calculate your after-tax income using Philippine TRAIN tax rates</li>
+                <li>You review mandatory deductions (SSS, PhilHealth, Pag-IBIG)</li>
+                <li>You can customize any deduction if your actual contribution differs</li>
+                <li>You allocate percentages for necessities, savings, and discretionary spending</li>
               </ul>
             </div>
           </div>
@@ -92,14 +109,7 @@ export function SalaryInputForm({ initialData, onSave, saving }: SalaryInputForm
           disabled={saving}
           className={`${styles.btnPrimary} ${saving ? styles.btnDisabled : ""}`}
         >
-          {saving ? (
-            <div className={styles.flexRow}>
-              <div className={styles.spinner} style={{ width: '1rem', height: '1rem', borderWidth: '2px', borderBottomColor: '#fff', marginRight: '0.5rem' }} />
-              Saving...
-            </div>
-          ) : (
-            "Continue to Salary Breakdown →"
-          )}
+          {saving ? "Saving..." : "Continue to Salary Breakdown →"}
         </button>
       </form>
     </div>

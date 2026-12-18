@@ -1,11 +1,12 @@
 "use client";
 
-import { Expense, ExpenseCategory, EXPENSE_CATEGORIES } from "@/types";
+import { Expense, ExpenseCategory } from "@/types";
 import { ExpenseItem } from "./ExpenseItem";
 import styles from "./ExpenseList.module.css";
 
 interface ExpenseListProps {
   expenses: Expense[];
+  availableCategories: ExpenseCategory[];
   loading: boolean;
   error: string | null;
   categoryFilter: ExpenseCategory | undefined;
@@ -16,6 +17,7 @@ interface ExpenseListProps {
 
 export function ExpenseList({
   expenses,
+  availableCategories,
   loading,
   error,
   categoryFilter,
@@ -50,9 +52,7 @@ export function ExpenseList({
         >
           All
         </button>
-        {EXPENSE_CATEGORIES.filter((c) =>
-          expenses.some((e) => e.category === c)
-        ).map((cat) => (
+        {availableCategories.map((cat) => (
           <button
             key={cat}
             className={`${styles.filterChip} ${categoryFilter === cat ? styles.active : ""}`}

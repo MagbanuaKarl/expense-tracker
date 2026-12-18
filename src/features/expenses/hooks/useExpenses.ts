@@ -62,6 +62,8 @@ export function useExpenses(
 
   const refresh = useCallback(() => setTick((t) => t + 1), []);
 
+  const { period, value, category } = filters;
+
   useEffect(() => {
     if (!userId) {
       setExpenses([]);
@@ -80,15 +82,15 @@ export function useExpenses(
         let data: Expense[] = [];
 
         if (activeUserId === "demo") {
-          data = filterDemoExpenses(demoExpenseStore, filters);
+          data = filterDemoExpenses(demoExpenseStore, { period, value, category });
         } else {
           const source =
-            filters.period === "monthly"
-              ? await getExpensesByMonth(activeUserId, filters.value)
-              : await getExpensesByWeek(activeUserId, filters.value);
+            period === "monthly"
+              ? await getExpensesByMonth(activeUserId, value)
+              : await getExpensesByWeek(activeUserId, value);
 
-          data = filters.category
-            ? source.filter((e) => e.category === filters.category)
+          data = category
+            ? source.filter((e) => e.category === category)
             : source;
         }
 
@@ -109,7 +111,7 @@ export function useExpenses(
     return () => {
       cancelled = true;
     };
-  }, [userId, filters.period, filters.value, filters.category, tick]);
+  }, [userId, period, value, category, tick]);
 
   const addExpense = useCallback(
     async (input: ExpenseInput) => {
@@ -118,7 +120,6 @@ export function useExpenses(
       if (userId === "demo") {
         const newExpense = makeDemoExpense(input);
         demoExpenseStore.unshift(newExpense);
-        setExpenses((prev) => [newExpense, ...prev]);
         refresh();
         return;
       }
@@ -149,7 +150,6 @@ export function useExpenses(
         };
 
         demoExpenseStore[idx] = updated;
-        setExpenses((prev) => prev.map((e) => (e.id === id ? updated : e)));
         refresh();
         return;
       }
