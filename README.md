@@ -1,5 +1,7 @@
 # ◈ Ledger — Expense Tracker
 
+[![CI](https://github.com/MagbanuaKarl/expense-tracker/actions/workflows/ci.yml/badge.svg)](https://github.com/MagbanuaKarl/expense-tracker/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 A clean, scalable expense tracker built with **Next.js 14 (App Router)**, **Firebase Authentication**, **Firestore**, and deployed on **Vercel**.
 
 ---
