@@ -11,7 +11,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "date-fns": "^3.6.0",
+    "date-fns": "^4.4.0",
     "firebase": "^13.5.1",
     "next": "^14.2.35",
     "react": "^18",
