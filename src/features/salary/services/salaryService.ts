@@ -1,21 +1,26 @@
 import { SalaryData, SalaryDeductions, BudgetBreakdown } from "@/types";
+import { roundCurrency } from "@/lib/dateUtils";
 
 export class SalaryCalculator {
-  // Standard employee deduction rates (Philippines)
+  // Standard employee deduction rates (Philippines — 2025+ RA 11199 / PhilHealth / Pag-IBIG)
   private static readonly STANDARD_RATES = {
-    sss: 0.045, // 4.5% employee share
+    sss: 0.05, // 5% employee share (effective Jan 2025 under RA 11199; 15% total)
     philHealth: 0.025, // 2.5% employee share (5% total split equally)
     pagIbig: (salary: number) => (salary > 1500 ? 0.02 : 0.01), // 2% or 1%
   };
 
-  // Maximum monthly employee deductions
+  // Statutory monthly employee deduction floors and ceilings
+  private static readonly MIN_DEDUCTIONS = {
+    philHealth: 250, // 2.5% of ₱10,000 minimum monthly basic salary floor
+  };
+
   private static readonly MAX_DEDUCTIONS = {
-    sss: 900, // 4.5% of ₱20,000 regular MSC ceiling
+    sss: 1000, // 5% of ₱20,000 regular MSC ceiling (custom override supports WISP/MPF up to ₱1,750)
     philHealth: 2500, // 2.5% of ₱100,000 monthly salary ceiling
     pagIbig: 200, // 2% of ₱10,000 monthly compensation ceiling
   };
 
-  // TRAIN Law annual income tax brackets (contiguous bounds)
+  // TRAIN Law annual income tax brackets (2023+ schedule, contiguous bounds)
   private static readonly TAX_BRACKETS = [
     { min: 0, max: 250000, rate: 0 },
     { min: 250000, max: 400000, rate: 0.15 },
@@ -27,14 +32,27 @@ export class SalaryCalculator {
 
   static calculateStandardDeductions(monthlySalary: number): SalaryDeductions {
     const safeSalary = Math.max(0, monthlySalary);
-    const sss = Math.min(safeSalary * this.STANDARD_RATES.sss, this.MAX_DEDUCTIONS.sss);
-    const philHealth = Math.min(
-      safeSalary * this.STANDARD_RATES.philHealth,
-      this.MAX_DEDUCTIONS.philHealth
+    if (safeSalary === 0) {
+      return { sss: 0, philHealth: 0, pagIbig: 0 };
+    }
+
+    const sss = roundCurrency(
+      Math.min(safeSalary * this.STANDARD_RATES.sss, this.MAX_DEDUCTIONS.sss)
     );
-    const pagIbig = Math.min(
-      safeSalary * this.STANDARD_RATES.pagIbig(safeSalary),
-      this.MAX_DEDUCTIONS.pagIbig
+    const philHealth = roundCurrency(
+      Math.min(
+        Math.max(
+          safeSalary * this.STANDARD_RATES.philHealth,
+          this.MIN_DEDUCTIONS.philHealth
+        ),
+        this.MAX_DEDUCTIONS.philHealth
+      )
+    );
+    const pagIbig = roundCurrency(
+      Math.min(
+        safeSalary * this.STANDARD_RATES.pagIbig(safeSalary),
+        this.MAX_DEDUCTIONS.pagIbig
+      )
     );
 
     return { sss, philHealth, pagIbig };
@@ -52,7 +70,7 @@ export class SalaryCalculator {
       tax += taxableInBracket * bracket.rate;
     }
 
-    return tax;
+    return roundCurrency(tax);
   }
 
   static calculateBudgetBreakdown(salaryData: SalaryData): BudgetBreakdown {
@@ -60,22 +78,32 @@ export class SalaryCalculator {
 
     const standardDeductions = this.calculateStandardDeductions(monthlySalary);
     const actualDeductions: SalaryDeductions = {
-      sss: customDeductions?.sss ?? standardDeductions.sss,
-      philHealth: customDeductions?.philHealth ?? standardDeductions.philHealth,
-      pagIbig: customDeductions?.pagIbig ?? standardDeductions.pagIbig,
+      sss: roundCurrency(customDeductions?.sss ?? standardDeductions.sss),
+      philHealth: roundCurrency(
+        customDeductions?.philHealth ?? standardDeductions.philHealth
+      ),
+      pagIbig: roundCurrency(
+        customDeductions?.pagIbig ?? standardDeductions.pagIbig
+      ),
     };
 
     const totalMonthlyDeductions =
       actualDeductions.sss + actualDeductions.philHealth + actualDeductions.pagIbig;
-    const annualTaxableIncome = Math.max(0, (monthlySalary - totalMonthlyDeductions) * 12);
+    const annualTaxableIncome = roundCurrency(
+      Math.max(0, (monthlySalary - totalMonthlyDeductions) * 12)
+    );
     const annualTax = this.calculateAnnualTax(annualTaxableIncome);
-    const monthlyTax = annualTax / 12;
-    const netMonthly = Math.max(0, monthlySalary - totalMonthlyDeductions - monthlyTax);
+    const monthlyTax = roundCurrency(annualTax / 12);
+    const netMonthly = roundCurrency(
+      Math.max(0, monthlySalary - totalMonthlyDeductions - monthlyTax)
+    );
 
     const allocatedAmounts = {
-      necessities: (netMonthly * allocations.necessities) / 100,
-      savings: (netMonthly * allocations.savings) / 100,
-      discretionary: (netMonthly * allocations.discretionary) / 100,
+      necessities: roundCurrency((netMonthly * allocations.necessities) / 100),
+      savings: roundCurrency((netMonthly * allocations.savings) / 100),
+      discretionary: roundCurrency(
+        (netMonthly * allocations.discretionary) / 100
+      ),
     };
 
     return {

@@ -12,21 +12,53 @@ import { SalaryData, SalaryDeductions } from "@/types";
 
 const SALARY_COLLECTION = "salaries";
 
-// In-memory demo salary store
-let demoSalaryData: SalaryData | null = null;
+function createDemoSalarySeed(): SalaryData {
+  const now = new Date();
+  return {
+    monthlySalary: 45000,
+    allocations: {
+      necessities: 50,
+      savings: 20,
+      discretionary: 30,
+    },
+    createdAt: now,
+    updatedAt: now,
+  };
+}
 
-function sanitizeDeductions(
+// In-memory demo salary store (seeded lazily so demo users immediately see a live budget)
+let demoSalaryData: SalaryData | null = null;
+let demoInitialized = false;
+
+export function resetDemoSalary(): void {
+  demoSalaryData = null;
+  demoInitialized = false;
+}
+
+export function sanitizeDeductions(
   deductions?: Partial<SalaryDeductions>
 ): Partial<SalaryDeductions> | undefined {
   if (!deductions) return undefined;
   const cleaned: Partial<SalaryDeductions> = {};
-  if (deductions.sss !== undefined && !Number.isNaN(deductions.sss)) {
+  if (
+    deductions.sss !== undefined &&
+    Number.isFinite(deductions.sss) &&
+    deductions.sss >= 0
+  ) {
     cleaned.sss = deductions.sss;
   }
-  if (deductions.philHealth !== undefined && !Number.isNaN(deductions.philHealth)) {
+  if (
+    deductions.philHealth !== undefined &&
+    Number.isFinite(deductions.philHealth) &&
+    deductions.philHealth >= 0
+  ) {
     cleaned.philHealth = deductions.philHealth;
   }
-  if (deductions.pagIbig !== undefined && !Number.isNaN(deductions.pagIbig)) {
+  if (
+    deductions.pagIbig !== undefined &&
+    Number.isFinite(deductions.pagIbig) &&
+    deductions.pagIbig >= 0
+  ) {
     cleaned.pagIbig = deductions.pagIbig;
   }
   return Object.keys(cleaned).length > 0 ? cleaned : undefined;
@@ -35,6 +67,10 @@ function sanitizeDeductions(
 export class SalaryService {
   static async getSalaryData(userId: string): Promise<SalaryData | null> {
     if (userId === "demo") {
+      if (!demoInitialized) {
+        demoSalaryData = createDemoSalarySeed();
+        demoInitialized = true;
+      }
       return demoSalaryData;
     }
 
@@ -55,12 +91,14 @@ export class SalaryService {
 
   static async saveSalaryData(
     userId: string,
-    salaryData: Omit<SalaryData, "createdAt" | "updatedAt">
-  ): Promise<void> {
+    salaryData: Omit<SalaryData, "createdAt" | "updatedAt">,
+    existingData?: SalaryData | null
+  ): Promise<SalaryData> {
     const cleanedDeductions = sanitizeDeductions(salaryData.customDeductions);
+    const now = new Date();
 
     if (userId === "demo") {
-      const now = new Date();
+      demoInitialized = true;
       demoSalaryData = {
         monthlySalary: salaryData.monthlySalary,
         allocations: salaryData.allocations,
@@ -68,13 +106,16 @@ export class SalaryService {
         createdAt: demoSalaryData?.createdAt ?? now,
         updatedAt: now,
       };
-      return;
+      return demoSalaryData;
     }
 
     const docRef = doc(db, SALARY_COLLECTION, userId);
-    const existing = await getDoc(docRef);
+    const exists =
+      existingData !== undefined
+        ? existingData !== null
+        : (await getDoc(docRef)).exists();
 
-    if (existing.exists()) {
+    if (exists) {
       const updatePayload: Record<string, unknown> = {
         monthlySalary: salaryData.monthlySalary,
         allocations: salaryData.allocations,
@@ -86,7 +127,13 @@ export class SalaryService {
         updatePayload.customDeductions = deleteField();
       }
       await updateDoc(docRef, updatePayload);
-      return;
+      return {
+        monthlySalary: salaryData.monthlySalary,
+        allocations: salaryData.allocations,
+        ...(cleanedDeductions ? { customDeductions: cleanedDeductions } : {}),
+        createdAt: existingData?.createdAt ?? now,
+        updatedAt: now,
+      };
     }
 
     const createPayload: Record<string, unknown> = {
@@ -99,39 +146,51 @@ export class SalaryService {
       createPayload.customDeductions = cleanedDeductions;
     }
     await setDoc(docRef, createPayload);
+    return {
+      monthlySalary: salaryData.monthlySalary,
+      allocations: salaryData.allocations,
+      ...(cleanedDeductions ? { customDeductions: cleanedDeductions } : {}),
+      createdAt: now,
+      updatedAt: now,
+    };
   }
 
   static async updateSalaryData(
     userId: string,
-    updates: Partial<Omit<SalaryData, "createdAt" | "updatedAt">>
-  ): Promise<void> {
+    updates: Partial<Omit<SalaryData, "createdAt" | "updatedAt">>,
+    currentData?: SalaryData | null
+  ): Promise<SalaryData | null> {
     const cleanedDeductions =
       "customDeductions" in updates
         ? sanitizeDeductions(updates.customDeductions)
         : undefined;
 
+    const buildNext = (base: SalaryData): SalaryData => {
+      const next: SalaryData = {
+        ...base,
+        ...(updates.monthlySalary !== undefined
+          ? { monthlySalary: updates.monthlySalary }
+          : {}),
+        ...(updates.allocations !== undefined
+          ? { allocations: updates.allocations }
+          : {}),
+        updatedAt: new Date(),
+      };
+      if ("customDeductions" in updates) {
+        if (cleanedDeductions) {
+          next.customDeductions = cleanedDeductions;
+        } else {
+          delete next.customDeductions;
+        }
+      }
+      return next;
+    };
+
     if (userId === "demo") {
       if (demoSalaryData) {
-        const next: SalaryData = {
-          ...demoSalaryData,
-          ...(updates.monthlySalary !== undefined
-            ? { monthlySalary: updates.monthlySalary }
-            : {}),
-          ...(updates.allocations !== undefined
-            ? { allocations: updates.allocations }
-            : {}),
-          updatedAt: new Date(),
-        };
-        if ("customDeductions" in updates) {
-          if (cleanedDeductions) {
-            next.customDeductions = cleanedDeductions;
-          } else {
-            delete next.customDeductions;
-          }
-        }
-        demoSalaryData = next;
+        demoSalaryData = buildNext(demoSalaryData);
       }
-      return;
+      return demoSalaryData;
     }
 
     const docRef = doc(db, SALARY_COLLECTION, userId);
@@ -149,5 +208,6 @@ export class SalaryService {
     }
 
     await updateDoc(docRef, payload);
+    return currentData ? buildNext(currentData) : this.getSalaryData(userId);
   }
 }

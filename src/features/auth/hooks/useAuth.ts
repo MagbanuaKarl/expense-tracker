@@ -3,6 +3,11 @@
 import { useState, useEffect, useCallback, createContext, useContext } from "react";
 import { User } from "firebase/auth";
 import { subscribeToAuthState } from "../services/authService";
+import { resetDemoExpenses } from "@/features/expenses/services/demoExpenses";
+import { resetDemoSalary } from "@/features/salary/services/salaryFirebaseService";
+import { clearSalaryCache } from "@/features/salary/hooks/useSalary";
+
+const DEMO_STORAGE_KEY = "ledger_demo_mode";
 
 export const DEMO_USER = {
   uid: "demo",
@@ -36,16 +41,49 @@ export function useAuthState(): AuthContextValue {
   const [isDemo, setIsDemo] = useState(false);
 
   useEffect(() => {
+    try {
+      if (window.sessionStorage.getItem(DEMO_STORAGE_KEY) === "1") {
+        setIsDemo(true);
+      }
+    } catch {
+      // Ignore storage access errors in restricted environments
+    }
+
     const unsubscribe = subscribeToAuthState((u) => {
       setUser(u);
-      if (u) setIsDemo(false);
+      if (u) {
+        setIsDemo(false);
+        try {
+          window.sessionStorage.removeItem(DEMO_STORAGE_KEY);
+        } catch {
+          // Ignore storage errors
+        }
+      }
       setLoading(false);
     });
     return unsubscribe;
   }, []);
 
-  const enterDemo = useCallback(() => setIsDemo(true), []);
-  const exitDemo = useCallback(() => setIsDemo(false), []);
+  const enterDemo = useCallback(() => {
+    setIsDemo(true);
+    try {
+      window.sessionStorage.setItem(DEMO_STORAGE_KEY, "1");
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  const exitDemo = useCallback(() => {
+    setIsDemo(false);
+    resetDemoExpenses();
+    resetDemoSalary();
+    clearSalaryCache("demo");
+    try {
+      window.sessionStorage.removeItem(DEMO_STORAGE_KEY);
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
 
   return { user, loading, isDemo, enterDemo, exitDemo };
 }

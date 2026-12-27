@@ -24,12 +24,12 @@ export function AllocationForm({
   );
   const [error, setError] = useState<string | null>(null);
 
-  const necNum = parseFloat(necessities) || 0;
-  const savNum = parseFloat(savings) || 0;
-  const disNum = parseFloat(discretionary) || 0;
+  const necNum = Math.round(parseFloat(necessities) || 0);
+  const savNum = Math.round(parseFloat(savings) || 0);
+  const disNum = Math.round(parseFloat(discretionary) || 0);
   const total = necNum + savNum + disNum;
   const allNonNegative = necNum >= 0 && savNum >= 0 && disNum >= 0;
-  const isValid = allNonNegative && Math.abs(total - 100) < 0.001;
+  const isValid = allNonNegative && total === 100;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

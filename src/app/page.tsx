@@ -21,6 +21,8 @@ export default function Home() {
 function AppLoader() {
   return (
     <div
+      role="status"
+      aria-label="Loading"
       style={{
         minHeight: "100vh",
         display: "flex",
@@ -30,6 +32,7 @@ function AppLoader() {
       }}
     >
       <span
+        aria-hidden="true"
         style={{
           fontSize: "28px",
           color: "var(--accent)",

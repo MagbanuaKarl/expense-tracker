@@ -1,16 +1,15 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import { motion } from "framer-motion";
 import { Expense } from "@/types";
-import { formatCurrency } from "@/lib/dateUtils";
+import { formatCurrency, formatExpenseDate } from "@/lib/dateUtils";
 import { CATEGORY_META } from "./categoryMeta";
 import styles from "./ExpenseItem.module.css";
 
 interface ExpenseItemProps {
   expense: Expense;
   onEdit: (expense: Expense) => void;
-  onDelete: (id: string) => void;
+  onDelete: (expense: Expense) => void;
 }
 
 export function ExpenseItem({ expense, onEdit, onDelete }: ExpenseItemProps) {
@@ -27,7 +26,7 @@ export function ExpenseItem({ expense, onEdit, onDelete }: ExpenseItemProps) {
   function handleDelete() {
     if (confirming) {
       if (timerRef.current) clearTimeout(timerRef.current);
-      onDelete(expense.id);
+      onDelete(expense);
     } else {
       setConfirming(true);
       timerRef.current = setTimeout(() => {
@@ -38,40 +37,49 @@ export function ExpenseItem({ expense, onEdit, onDelete }: ExpenseItemProps) {
   }
 
   return (
-    <motion.div
-      className={styles.item}
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      whileHover={{ scale: 1.007 }}
-      transition={{ duration: 0.18 }}
-    >
-      <div className={styles.categoryDot} style={{ background: meta.color }} />
+    <div className={styles.item}>
+      <div
+        className={styles.categoryDot}
+        style={{ background: meta.color }}
+        aria-hidden="true"
+      />
       <div className={styles.info}>
         <div className={styles.top}>
-          <span className={styles.category}>{expense.category}</span>
+          <span className={styles.category}>
+            <span aria-hidden="true">{meta.emoji} </span>
+            {expense.category}
+          </span>
           <span className={styles.amount}>{formatCurrency(expense.amount)}</span>
         </div>
         <div className={styles.bottom}>
           {expense.note && <span className={styles.note}>{expense.note}</span>}
-          <span className={styles.date}>{expense.date}</span>
+          <span className={styles.date} title={expense.date}>
+            {formatExpenseDate(expense.date)}
+          </span>
         </div>
       </div>
       <div className={styles.actions}>
         <button
+          type="button"
           className={styles.editBtn}
           onClick={() => onEdit(expense)}
-          aria-label="Edit expense"
+          aria-label={`Edit ${expense.category} expense`}
         >
           Edit
         </button>
         <button
+          type="button"
           className={`${styles.deleteBtn} ${confirming ? styles.confirming : ""}`}
           onClick={handleDelete}
-          aria-label={confirming ? "Confirm delete" : "Delete expense"}
+          aria-label={
+            confirming
+              ? `Confirm delete ${expense.category} expense`
+              : `Delete ${expense.category} expense`
+          }
         >
           {confirming ? "Sure?" : "Delete"}
         </button>
       </div>
-    </motion.div>
+    </div>
   );
 }

@@ -1,12 +1,33 @@
 import {
   addWeeks,
   format,
+  getDaysInMonth,
   getISOWeek,
   getISOWeekYear,
+  isValid,
   parseISO,
   startOfISOWeek,
+  subDays,
   subWeeks,
 } from "date-fns";
+
+const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Round a numeric monetary value to 2 decimal places (centavos).
+ */
+export function roundCurrency(amount: number): number {
+  return Math.round((amount + Number.EPSILON) * 100) / 100;
+}
+
+/**
+ * Validate a YYYY-MM-DD date string represents a real calendar date.
+ */
+export function isValidDateString(dateStr: string): boolean {
+  if (!DATE_REGEX.test(dateStr)) return false;
+  const parsed = parseISO(dateStr);
+  return isValid(parsed) && format(parsed, "yyyy-MM-dd") === dateStr;
+}
 
 /**
  * Convert a YYYY-MM-DD string to month key: "YYYY-MM"
@@ -57,6 +78,21 @@ export function todayString(): string {
 }
 
 /**
+ * Format a YYYY-MM-DD expense date to a friendly label ("Today", "Yesterday", "Mar 15", or "Mar 15, 2024")
+ */
+export function formatExpenseDate(dateStr: string, now: Date = new Date()): string {
+  if (!isValidDateString(dateStr)) return dateStr;
+  const today = format(now, "yyyy-MM-dd");
+  if (dateStr === today) return "Today";
+  const yesterday = format(subDays(now, 1), "yyyy-MM-dd");
+  if (dateStr === yesterday) return "Yesterday";
+
+  const parsed = parseISO(dateStr);
+  const sameYear = parsed.getFullYear() === now.getFullYear();
+  return format(parsed, sameYear ? "MMM d" : "MMM d, yyyy");
+}
+
+/**
  * Format a YYYY-MM month string to human readable: "March 2024"
  */
 export function formatMonth(monthKey: string): string {
@@ -101,6 +137,33 @@ export function prevWeek(weekKey: string): string {
 export function nextWeek(weekKey: string): string {
   const next = addWeeks(isoWeekKeyToDate(weekKey), 1);
   return dateToWeek(format(next, "yyyy-MM-dd"));
+}
+
+/**
+ * Compute how many days have elapsed in the given monthly or weekly period
+ * (for computing realistic daily spending averages).
+ */
+export function daysElapsedInPeriod(
+  period: "monthly" | "weekly",
+  value: string,
+  now: Date = new Date()
+): number {
+  if (period === "weekly") {
+    const curWeek = dateToWeek(format(now, "yyyy-MM-dd"));
+    if (value === curWeek) {
+      // ISO weekday: Mon=1 .. Sun=7
+      const day = now.getDay();
+      return day === 0 ? 7 : day;
+    }
+    return 7;
+  }
+
+  const curMonth = format(now, "yyyy-MM");
+  if (value === curMonth) {
+    return Math.max(1, now.getDate());
+  }
+  const parsed = parseISO(`${value}-01`);
+  return isValid(parsed) ? getDaysInMonth(parsed) : 30;
 }
 
 /**

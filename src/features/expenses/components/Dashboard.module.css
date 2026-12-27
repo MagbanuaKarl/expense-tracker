@@ -16,6 +16,9 @@
   top: 64px;
   align-self: center;
   z-index: 101;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
   padding: 10px 16px;
   background: var(--bg-elevated);
   border: 1px solid rgba(var(--accent-rgb), 0.45);
@@ -24,6 +27,22 @@
   font-size: 12px;
   font-weight: 600;
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+  animation: fadeInUp 0.18s ease;
+}
+
+.toastUndoBtn {
+  background: transparent;
+  border: none;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 0 2px;
+  text-decoration: underline;
+}
+
+.toastUndoBtn:hover {
+  opacity: 0.85;
 }
 
 .content {
@@ -98,6 +117,66 @@
   opacity: 0.88;
 }
 
+/* ─── Monthly Budget Health Strip ─────────────── */
+.budgetStrip {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.budgetStripHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+}
+
+.budgetStripLabel {
+  color: var(--text-muted);
+}
+
+.budgetStripLabel strong {
+  color: var(--text-primary);
+}
+
+.budgetStripMeta {
+  color: var(--text-muted);
+}
+
+.budgetStripLink {
+  color: var(--accent);
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.budgetStripLink:hover {
+  text-decoration: underline;
+}
+
+.budgetBarTrack {
+  width: 100%;
+  height: 6px;
+  background: var(--bg-elevated);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.budgetBarFill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.3s ease;
+}
+
+.budgetOk { background: #34d399; }
+.budgetWarn { background: var(--accent); }
+.budgetOver { background: #ef4444; }
+
 /* ─── Report Grid ─────────────────────────────── */
 .reportGrid {
   display: grid;
@@ -121,6 +200,30 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
+}
+
+.listHeaderActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.exportBtn {
+  padding: 8px 12px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s;
+}
+
+.exportBtn:hover {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
 }
 
 .listTitle {

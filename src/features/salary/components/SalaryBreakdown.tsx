@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { BudgetBreakdown, SalaryDeductions } from "@/types";
 import { formatCurrency } from "@/lib/dateUtils";
+import { MAX_AMOUNT } from "@/features/expenses/services/expenseService";
 import styles from "./Salary.module.css";
 
 interface SalaryBreakdownProps {
@@ -50,8 +51,10 @@ export function SalaryBreakdown({
       const raw = inputs[key].trim();
       if (raw === "") continue;
       const parsed = parseFloat(raw);
-      if (Number.isNaN(parsed) || parsed < 0) {
-        setError("Deductions must be valid non-negative numbers.");
+      if (!Number.isFinite(parsed) || parsed < 0 || parsed > MAX_AMOUNT) {
+        setError(
+          `Deductions must be valid numbers between ₱0 and ₱${MAX_AMOUNT.toLocaleString()}.`
+        );
         return;
       }
       nextCustom[key] = parsed;
@@ -178,6 +181,7 @@ export function SalaryBreakdown({
                     )}`}
                     className={`${styles.input} ${styles.currencyInput} ${styles.inputFocus}`}
                     min="0"
+                    max={MAX_AMOUNT}
                     step="0.01"
                   />
                 </div>

@@ -32,23 +32,22 @@ export function SalaryPage() {
     hasSalaryData,
   } = useSalary();
 
+  const activeUserId = user?.uid ?? (isDemo ? "demo" : null);
   const [currentStep, setCurrentStep] = useState<SalaryStep>("input");
-  const initializedStepRef = useRef(false);
+  const initializedUserRef = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!loading && !initializedStepRef.current) {
-      initializedStepRef.current = true;
-      if (hasSalaryData) {
-        setCurrentStep("overview");
-      }
+    if (!loading && activeUserId && initializedUserRef.current !== activeUserId) {
+      initializedUserRef.current = activeUserId;
+      setCurrentStep(hasSalaryData ? "overview" : "input");
     }
-  }, [loading, hasSalaryData]);
+  }, [loading, hasSalaryData, activeUserId]);
 
   if (authLoading) {
     return (
       <div className={styles.page}>
         <div className={styles.container}>
-          <div className={styles.textCenter}>
+          <div className={styles.textCenter} role="status" aria-label="Loading">
             <div className={styles.spinner} />
           </div>
         </div>
@@ -65,7 +64,7 @@ export function SalaryPage() {
       <div className={styles.page}>
         <TopBar currentPage="salary" />
         <div className={styles.container}>
-          <div className={styles.textCenter}>
+          <div className={styles.textCenter} role="status" aria-live="polite">
             <div className={styles.spinner} />
             <p className={styles.subtitle}>Loading salary data...</p>
           </div>
@@ -136,6 +135,7 @@ export function SalaryPage() {
         <div className={styles.card}>
           {currentStep === "input" && (
             <SalaryInputForm
+              key={`input-${activeUserId ?? "none"}`}
               initialData={salaryData}
               onSave={async (data) => {
                 await saveSalaryData(data);
@@ -147,6 +147,7 @@ export function SalaryPage() {
 
           {currentStep === "breakdown" && budgetBreakdown && (
             <SalaryBreakdown
+              key={`breakdown-${activeUserId ?? "none"}`}
               breakdown={budgetBreakdown}
               initialCustomDeductions={salaryData?.customDeductions}
               onUpdateDeductions={async (deductions) => {
@@ -161,6 +162,7 @@ export function SalaryPage() {
 
           {currentStep === "allocation" && salaryData && (
             <AllocationForm
+              key={`alloc-${activeUserId ?? "none"}`}
               allocations={salaryData.allocations}
               onSave={async (allocations) => {
                 await updateSalaryData({ allocations });

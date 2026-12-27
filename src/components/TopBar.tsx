@@ -1,5 +1,6 @@
 "use client";
 
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useAuth, DEMO_USER } from "@/features/auth/hooks/useAuth";
 import { signOut } from "@/features/auth/services/authService";
@@ -14,6 +15,14 @@ const DEFAULT_AVATAR =
 
 export function TopBar({ currentPage = "expenses" }: TopBarProps) {
   const { user, isDemo, exitDemo } = useAuth();
+  const currentUser = user ?? DEMO_USER;
+  const [avatarSrc, setAvatarSrc] = useState(
+    currentUser.photoURL || DEFAULT_AVATAR
+  );
+
+  useEffect(() => {
+    setAvatarSrc(currentUser.photoURL || DEFAULT_AVATAR);
+  }, [currentUser.photoURL]);
 
   async function handleSignOut() {
     if (isDemo) {
@@ -26,37 +35,47 @@ export function TopBar({ currentPage = "expenses" }: TopBarProps) {
 
   if (!user && !isDemo) return null;
 
-  const currentUser = user ?? DEMO_USER;
-
   return (
     <header className={styles.topBar}>
       <div className={styles.brand}>
-        <span className={styles.brandSymbol}>◈</span>
+        <span className={styles.brandSymbol} aria-hidden="true">◈</span>
         <span className={styles.brandName}>Ledger</span>
       </div>
       <div className={styles.userArea}>
-        <img
-          className={styles.avatar}
-          src={currentUser.photoURL || DEFAULT_AVATAR}
-          alt={currentUser.displayName ?? "User"}
-          referrerPolicy="no-referrer"
-        />
-        <span className={styles.userName}>
-          {isDemo ? "Demo" : currentUser.displayName?.split(" ")[0]}
-        </span>
-        <Link
-          href="/"
-          className={`${styles.navBtn} ${currentPage === "expenses" ? styles.active : ""}`}
+        <div className={styles.userIdentity}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            className={styles.avatar}
+            src={avatarSrc}
+            alt={currentUser.displayName ?? "User"}
+            referrerPolicy="no-referrer"
+            onError={() => setAvatarSrc(DEFAULT_AVATAR)}
+          />
+          <span className={styles.userName}>
+            {isDemo ? "Demo" : currentUser.displayName?.split(" ")[0]}
+          </span>
+        </div>
+        <nav className={styles.navGroup} aria-label="Primary navigation">
+          <Link
+            href="/"
+            className={`${styles.navBtn} ${currentPage === "expenses" ? styles.active : ""}`}
+            aria-current={currentPage === "expenses" ? "page" : undefined}
+          >
+            Expenses
+          </Link>
+          <Link
+            href="/salary"
+            className={`${styles.navBtn} ${currentPage === "salary" ? styles.active : ""}`}
+            aria-current={currentPage === "salary" ? "page" : undefined}
+          >
+            Budget
+          </Link>
+        </nav>
+        <button
+          type="button"
+          className={styles.signOutBtn}
+          onClick={handleSignOut}
         >
-          Expenses
-        </Link>
-        <Link
-          href="/salary"
-          className={`${styles.navBtn} ${currentPage === "salary" ? styles.active : ""}`}
-        >
-          Budget
-        </Link>
-        <button className={styles.signOutBtn} onClick={handleSignOut}>
           {isDemo ? "Exit demo" : "Sign out"}
         </button>
       </div>

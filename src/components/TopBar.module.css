@@ -3,11 +3,12 @@
   position: sticky;
   top: 0;
   z-index: 50;
-  height: 52px;
+  min-height: 52px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 24px;
+  gap: 12px;
+  padding: 8px 24px;
   background: var(--bg-primary);
   border-bottom: 1px solid var(--border);
 }
@@ -16,6 +17,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-shrink: 0;
 }
 
 .brandSymbol {
@@ -34,13 +36,23 @@
 .userArea {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.userIdentity {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .avatar {
   width: 28px;
   height: 28px;
   border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
 }
 
 .userName {
@@ -49,16 +61,23 @@
   color: var(--text-primary);
 }
 
+.navGroup {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .navBtn {
   padding: 6px 12px;
   border-radius: 6px;
   font-size: 13px;
   font-weight: 500;
   text-decoration: none;
-  color: var(--text-secondary);
-  background: var(--bg-secondary);
+  color: var(--text-muted);
+  background: var(--bg-elevated);
   border: 1px solid var(--border);
   transition: all 0.15s ease;
+  white-space: nowrap;
 }
 
 .navBtn:hover {
@@ -66,15 +85,19 @@
   color: var(--text-primary);
 }
 
-.active {
-  background: var(--accent);
-  color: white;
-}
-
 .navBtn.active,
 .active {
   background: var(--accent);
-  color: white;
+  border-color: var(--accent);
+  color: var(--accent-fg);
+  font-weight: 600;
+}
+
+.navBtn.active:hover,
+.active:hover {
+  background: var(--accent);
+  color: var(--accent-fg);
+  opacity: 0.9;
 }
 
 .signOutBtn {
@@ -82,14 +105,42 @@
   border-radius: 6px;
   font-size: 13px;
   font-weight: 500;
-  color: var(--text-secondary);
-  background: var(--bg-secondary);
+  color: var(--text-muted);
+  background: var(--bg-elevated);
   border: 1px solid var(--border);
   cursor: pointer;
   transition: all 0.15s ease;
+  white-space: nowrap;
 }
 
 .signOutBtn:hover {
   background: var(--bg-hover);
   color: var(--text-primary);
+}
+
+@media (max-width: 600px) {
+  .topBar {
+    padding: 8px 14px;
+    gap: 8px;
+  }
+
+  .userName {
+    display: none;
+  }
+
+  .navBtn,
+  .signOutBtn {
+    padding: 5px 9px;
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 390px) {
+  .brandName {
+    font-size: 15px;
+  }
+
+  .avatar {
+    display: none;
+  }
 }

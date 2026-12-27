@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { SalaryData } from "@/types";
+import { MAX_AMOUNT } from "@/features/expenses/services/expenseService";
 import styles from "./Salary.module.css";
 
 interface SalaryInputFormProps {
@@ -25,8 +26,10 @@ export function SalaryInputForm({
     setError(null);
 
     const salary = parseFloat(monthlySalary);
-    if (Number.isNaN(salary) || salary <= 0) {
-      setError("Please enter a valid monthly salary greater than 0.");
+    if (!Number.isFinite(salary) || salary <= 0 || salary > MAX_AMOUNT) {
+      setError(
+        `Please enter a valid monthly salary between ₱0.01 and ₱${MAX_AMOUNT.toLocaleString()}.`
+      );
       return;
     }
 
@@ -77,6 +80,7 @@ export function SalaryInputForm({
               placeholder="0.00"
               className={`${styles.input} ${styles.currencyInput} ${styles.inputFocus}`}
               min="0.01"
+              max={MAX_AMOUNT}
               step="0.01"
               required
             />

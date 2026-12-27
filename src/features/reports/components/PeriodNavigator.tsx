@@ -56,20 +56,16 @@ export function PeriodNavigator({
     <div className={styles.container}>
       <div className={styles.tabs}>
         <button
+          type="button"
           className={`${styles.tab} ${period === "monthly" ? styles.active : ""}`}
-          onClick={() => {
-            onPeriodChange("monthly");
-            onValueChange(currentMonth());
-          }}
+          onClick={() => onPeriodChange("monthly")}
         >
           Monthly
         </button>
         <button
+          type="button"
           className={`${styles.tab} ${period === "weekly" ? styles.active : ""}`}
-          onClick={() => {
-            onPeriodChange("weekly");
-            onValueChange(currentWeek());
-          }}
+          onClick={() => onPeriodChange("weekly")}
         >
           Weekly
         </button>

@@ -1,15 +1,37 @@
 "use client";
 
-import { useState } from "react";
-import { motion } from "framer-motion";
-import { Expense, ExpenseInput, EXPENSE_CATEGORIES } from "@/types";
+import { useState, useEffect, useRef } from "react";
+import {
+  Expense,
+  ExpenseCategory,
+  ExpenseInput,
+  EXPENSE_CATEGORIES,
+  isValidCategory,
+} from "@/types";
 import { todayString } from "@/lib/dateUtils";
+import { MAX_AMOUNT } from "../services/expenseService";
 import styles from "./ExpenseForm.module.css";
+
+const LAST_CATEGORY_KEY = "ledger_last_category";
 
 interface ExpenseFormProps {
   initialValues?: Expense;
-  onSubmit: (input: ExpenseInput) => Promise<void>;
+  onSubmit: (
+    input: ExpenseInput,
+    options?: { keepOpen?: boolean }
+  ) => Promise<void>;
   onCancel: () => void;
+}
+
+function getDefaultCategory(initial?: Expense): ExpenseCategory {
+  if (initial) return initial.category;
+  try {
+    const saved = window.localStorage.getItem(LAST_CATEGORY_KEY);
+    if (saved && isValidCategory(saved)) return saved;
+  } catch {
+    // Ignore storage errors
+  }
+  return EXPENSE_CATEGORIES[0];
 }
 
 export function ExpenseForm({
@@ -20,34 +42,65 @@ export function ExpenseForm({
   const [amount, setAmount] = useState(
     initialValues ? String(initialValues.amount) : ""
   );
-  const [category, setCategory] = useState(
-    initialValues?.category ?? EXPENSE_CATEGORIES[0]
+  const [category, setCategory] = useState<ExpenseCategory>(() =>
+    getDefaultCategory(initialValues)
   );
   const [note, setNote] = useState(initialValues?.note ?? "");
   const [date, setDate] = useState(initialValues?.date ?? todayString());
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const amountInputRef = useRef<HTMLInputElement | null>(null);
 
   const isEditing = !!initialValues;
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape" && !submitting) {
+        onCancel();
+      }
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [onCancel, submitting]);
+
+  async function saveExpense(keepOpen: boolean) {
     setError(null);
 
     const parsedAmount = parseFloat(amount);
-    if (isNaN(parsedAmount) || parsedAmount <= 0) {
-      setError("Please enter a valid amount greater than 0.");
+    if (
+      !Number.isFinite(parsedAmount) ||
+      parsedAmount <= 0 ||
+      parsedAmount > MAX_AMOUNT
+    ) {
+      setError(
+        `Please enter a valid amount between ₱0.01 and ₱${MAX_AMOUNT.toLocaleString()}.`
+      );
       return;
     }
 
     setSubmitting(true);
     try {
-      await onSubmit({
-        amount: parsedAmount,
-        category,
-        note: note.trim() || undefined,
-        date,
-      });
+      try {
+        window.localStorage.setItem(LAST_CATEGORY_KEY, category);
+      } catch {
+        // Ignore storage errors
+      }
+
+      await onSubmit(
+        {
+          amount: parsedAmount,
+          category,
+          note: note.trim() || undefined,
+          date,
+        },
+        { keepOpen }
+      );
+
+      if (keepOpen && !isEditing) {
+        setAmount("");
+        setNote("");
+        amountInputRef.current?.focus();
+      }
     } catch {
       setError("Failed to save expense. Please try again.");
     } finally {
@@ -55,33 +108,48 @@ export function ExpenseForm({
     }
   }
 
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    await saveExpense(false);
+  }
+
   return (
-    <motion.div
+    <div
       className={styles.overlay}
-      onClick={(e) => e.target === e.currentTarget && onCancel()}
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
+      onClick={(e) => e.target === e.currentTarget && !submitting && onCancel()}
     >
-      <motion.div
+      <div
         className={styles.modal}
-        initial={{ y: 20, opacity: 0, scale: 0.98 }}
-        animate={{ y: 0, opacity: 1, scale: 1 }}
-        transition={{ duration: 0.2 }}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="expense-form-title"
       >
         <div className={styles.header}>
-          <h2 className={styles.title}>{isEditing ? "Edit Expense" : "Add Expense"}</h2>
-          <button className={styles.closeBtn} onClick={onCancel} aria-label="Close">
+          <h2 id="expense-form-title" className={styles.title}>
+            {isEditing ? "Edit Expense" : "Add Expense"}
+          </h2>
+          <button
+            type="button"
+            className={styles.closeBtn}
+            onClick={onCancel}
+            disabled={submitting}
+            aria-label="Close modal"
+          >
             ✕
           </button>
         </div>
 
         <form className={styles.form} onSubmit={handleSubmit}>
           <div className={styles.field}>
-            <label htmlFor="expense-amount" className={styles.label}>Amount</label>
+            <label htmlFor="expense-amount" className={styles.label}>
+              Amount
+            </label>
             <div className={styles.amountWrapper}>
-              <span className={styles.currencySymbol}>₱</span>
+              <span className={styles.currencySymbol} aria-hidden="true">
+                ₱
+              </span>
               <input
+                ref={amountInputRef}
                 id="expense-amount"
                 className={styles.amountInput}
                 type="number"
@@ -90,6 +158,7 @@ export function ExpenseForm({
                 placeholder="0.00"
                 step="0.01"
                 min="0.01"
+                max={MAX_AMOUNT}
                 required
                 autoFocus
               />
@@ -97,12 +166,14 @@ export function ExpenseForm({
           </div>
 
           <div className={styles.field}>
-            <label htmlFor="expense-category" className={styles.label}>Category</label>
+            <label htmlFor="expense-category" className={styles.label}>
+              Category
+            </label>
             <select
               id="expense-category"
               className={styles.select}
               value={category}
-              onChange={(e) => setCategory(e.target.value as typeof category)}
+              onChange={(e) => setCategory(e.target.value as ExpenseCategory)}
             >
               {EXPENSE_CATEGORIES.map((cat) => (
                 <option key={cat} value={cat}>
@@ -113,7 +184,9 @@ export function ExpenseForm({
           </div>
 
           <div className={styles.field}>
-            <label htmlFor="expense-date" className={styles.label}>Date</label>
+            <label htmlFor="expense-date" className={styles.label}>
+              Date
+            </label>
             <input
               id="expense-date"
               className={styles.input}
@@ -139,7 +212,11 @@ export function ExpenseForm({
             />
           </div>
 
-          {error && <p className={styles.error}>{error}</p>}
+          {error && (
+            <p className={styles.error} role="alert">
+              {error}
+            </p>
+          )}
 
           <div className={styles.actions}>
             <button
@@ -150,16 +227,30 @@ export function ExpenseForm({
             >
               Cancel
             </button>
+            {!isEditing && (
+              <button
+                type="button"
+                className={styles.secondaryBtn}
+                onClick={() => saveExpense(true)}
+                disabled={submitting}
+              >
+                Save &amp; Add
+              </button>
+            )}
             <button
               type="submit"
               className={styles.submitBtn}
               disabled={submitting}
             >
-              {submitting ? "Saving…" : isEditing ? "Save Changes" : "Add Expense"}
+              {submitting
+                ? "Saving…"
+                : isEditing
+                ? "Save Changes"
+                : "Add Expense"}
             </button>
           </div>
         </form>
-      </motion.div>
-    </motion.div>
+      </div>
+    </div>
   );
 }

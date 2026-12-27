@@ -61,7 +61,8 @@ export function LoginPage({ onDemo }: LoginPageProps) {
         </button>
 
         <p className={styles.legal}>
-          By continuing, you agree to our Terms of Service and Privacy Policy.
+          Your data is stored privately in your own Firebase account and never
+          shared with third parties.
         </p>
       </div>
     </div>

@@ -1,6 +1,5 @@
 "use client";
 
-import { motion } from "framer-motion";
 import { PeriodReport } from "@/types";
 import { formatCurrency } from "@/lib/dateUtils";
 import { CATEGORY_META } from "@/features/expenses/components/categoryMeta";
@@ -18,12 +17,7 @@ export function CategoryBreakdown({ report }: CategoryBreakdownProps) {
   const maxTotal = report.breakdown[0].total;
 
   return (
-    <motion.div
-      className={styles.container}
-      initial={{ opacity: 0, y: 6 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.35 }}
-    >
+    <div className={styles.container}>
       <h3 className={styles.heading}>Category Breakdown</h3>
 
       {/* Stacked bar */}
@@ -57,6 +51,7 @@ export function CategoryBreakdown({ report }: CategoryBreakdownProps) {
                 <span
                   className={styles.dot}
                   style={{ background: meta.color }}
+                  aria-hidden="true"
                 />
                 <span className={styles.name}>
                   {meta.emoji} {item.category}
@@ -78,6 +73,6 @@ export function CategoryBreakdown({ report }: CategoryBreakdownProps) {
           );
         })}
       </div>
-    </motion.div>
+    </div>
   );
 }

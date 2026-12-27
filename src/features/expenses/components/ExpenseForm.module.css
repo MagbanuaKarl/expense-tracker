@@ -180,6 +180,26 @@
   color: var(--text-primary);
 }
 
+.secondaryBtn {
+  flex: 1.3;
+  padding: 10px 8px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  border-radius: 2px;
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 500;
+  font-family: var(--font-body);
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+  white-space: nowrap;
+}
+.secondaryBtn:hover:not(:disabled) {
+  background: var(--bg-hover);
+  border-color: var(--accent);
+}
+.secondaryBtn:disabled { opacity: 0.5; cursor: not-allowed; }
+
 .submitBtn {
   flex: 2;
   padding: 10px;

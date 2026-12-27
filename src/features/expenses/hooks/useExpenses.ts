@@ -9,31 +9,44 @@ import {
   getExpensesByMonth,
   getExpensesByWeek,
 } from "../services/expenseService";
-import { dateToMonth, dateToWeek } from "@/lib/dateUtils";
+import { getDemoExpenseStore } from "../services/demoExpenses";
+import { dateToMonth, dateToWeek, roundCurrency } from "@/lib/dateUtils";
 
 interface UseExpensesResult {
   expenses: Expense[];
   loading: boolean;
   error: string | null;
-  addExpense: (input: ExpenseInput) => Promise<void>;
+  addExpense: (input: ExpenseInput) => Promise<Expense | null>;
   editExpense: (id: string, input: Partial<ExpenseInput>) => Promise<void>;
   removeExpense: (id: string) => Promise<void>;
   refresh: () => void;
 }
 
-const demoExpenseStore: Expense[] = [];
+function matchesPeriod(
+  expense: Pick<Expense, "month" | "week">,
+  period: ExpenseFilters["period"],
+  value: string
+): boolean {
+  return period === "monthly" ? expense.month === value : expense.week === value;
+}
+
+function sortByDateDesc(list: Expense[]): Expense[] {
+  return [...list].sort((a, b) => b.date.localeCompare(a.date));
+}
 
 function filterDemoExpenses(
   data: Expense[],
   filters: ExpenseFilters
 ): Expense[] {
   const inPeriod = data.filter((e) =>
-    filters.period === "monthly" ? e.month === filters.value : e.week === filters.value
+    matchesPeriod(e, filters.period, filters.value)
   );
 
-  return filters.category
+  const filtered = filters.category
     ? inPeriod.filter((e) => e.category === filters.category)
     : inPeriod;
+
+  return sortByDateDesc(filtered);
 }
 
 function makeDemoExpense(input: ExpenseInput): Expense {
@@ -41,9 +54,9 @@ function makeDemoExpense(input: ExpenseInput): Expense {
   return {
     id: `demo-${Math.random().toString(36).slice(2)}-${Date.now()}`,
     userId: "demo",
-    amount: input.amount,
+    amount: roundCurrency(input.amount),
     category: input.category,
-    note: input.note,
+    note: input.note?.trim() || undefined,
     date: input.date,
     createdAt: now,
     month: dateToMonth(input.date),
@@ -82,7 +95,11 @@ export function useExpenses(
         let data: Expense[] = [];
 
         if (activeUserId === "demo") {
-          data = filterDemoExpenses(demoExpenseStore, { period, value, category });
+          data = filterDemoExpenses(getDemoExpenseStore(), {
+            period,
+            value,
+            category,
+          });
         } else {
           const source =
             period === "monthly"
@@ -114,58 +131,77 @@ export function useExpenses(
   }, [userId, period, value, category, tick]);
 
   const addExpense = useCallback(
-    async (input: ExpenseInput) => {
-      if (!userId) return;
+    async (input: ExpenseInput): Promise<Expense | null> => {
+      if (!userId) return null;
 
+      let created: Expense;
       if (userId === "demo") {
-        const newExpense = makeDemoExpense(input);
-        demoExpenseStore.unshift(newExpense);
-        refresh();
-        return;
+        created = makeDemoExpense(input);
+        getDemoExpenseStore().unshift(created);
+      } else {
+        created = await createExpense(userId, input);
       }
 
-      await createExpense(userId, input);
-      refresh();
+      if (
+        matchesPeriod(created, period, value) &&
+        (!category || created.category === category)
+      ) {
+        setExpenses((prev) => sortByDateDesc([created, ...prev]));
+      }
+
+      return created;
     },
-    [userId, refresh]
+    [userId, period, value, category]
   );
 
   const editExpense = useCallback(
     async (id: string, input: Partial<ExpenseInput>) => {
       if (!userId) return;
 
+      const applyPatch = (item: Expense): Expense => ({
+        ...item,
+        amount:
+          input.amount !== undefined
+            ? roundCurrency(input.amount)
+            : item.amount,
+        category: input.category ?? item.category,
+        note:
+          "note" in input ? input.note?.trim() || undefined : item.note,
+        date: input.date ?? item.date,
+        month: input.date ? dateToMonth(input.date) : item.month,
+        week: input.date ? dateToWeek(input.date) : item.week,
+      });
+
       if (userId === "demo") {
-        const idx = demoExpenseStore.findIndex((e) => e.id === id);
+        const store = getDemoExpenseStore();
+        const idx = store.findIndex((e) => e.id === id);
         if (idx < 0) return;
-
-        const item = demoExpenseStore[idx];
-        const updated: Expense = {
-          ...item,
-          amount: input.amount ?? item.amount,
-          category: input.category ?? item.category,
-          note: input.note === undefined ? item.note : input.note,
-          date: input.date ?? item.date,
-          month: input.date ? dateToMonth(input.date) : item.month,
-          week: input.date ? dateToWeek(input.date) : item.week,
-        };
-
-        demoExpenseStore[idx] = updated;
-        refresh();
-        return;
+        store[idx] = applyPatch(store[idx]);
+      } else {
+        await updateExpense(id, input);
       }
 
-      await updateExpense(id, input);
-      refresh();
+      setExpenses((prev) => {
+        const updatedList = prev
+          .map((e) => (e.id === id ? applyPatch(e) : e))
+          .filter(
+            (e) =>
+              matchesPeriod(e, period, value) &&
+              (!category || e.category === category)
+          );
+        return sortByDateDesc(updatedList);
+      });
     },
-    [userId, refresh]
+    [userId, period, value, category]
   );
 
   const removeExpense = useCallback(
     async (id: string) => {
       if (userId === "demo") {
-        const idx = demoExpenseStore.findIndex((e) => e.id === id);
+        const store = getDemoExpenseStore();
+        const idx = store.findIndex((e) => e.id === id);
         if (idx >= 0) {
-          demoExpenseStore.splice(idx, 1);
+          store.splice(idx, 1);
           setExpenses((prev) => prev.filter((e) => e.id !== id));
         }
         return;

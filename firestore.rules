@@ -156,6 +156,7 @@ service cloud.firestore {
         isValidOptionalNote(data) &&
         isValidDateString(data.date) &&
         isValidMonthString(data.month) &&
+        data.date.matches('^' + data.month + '-\\d{2}$') &&
         isValidWeekString(data.week) &&
         data.createdAt is timestamp;
     }
@@ -200,12 +201,15 @@ service cloud.firestore {
       allow read: if isOwner(userId);
 
       allow create: if isOwner(userId) &&
-        isValidSalary(request.resource.data);
+        isValidSalary(request.resource.data) &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time;
 
       allow update: if isOwner(userId) &&
         isValidSalary(request.resource.data) &&
         areImmutableFieldsUnchanged(['createdAt']) &&
-        request.resource.data.createdAt == resource.data.createdAt;
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.updatedAt == request.time;
 
       allow delete: if isOwner(userId);
     }

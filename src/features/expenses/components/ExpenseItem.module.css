@@ -6,9 +6,13 @@
   background: var(--bg-card);
   border: 1px solid var(--border);
   border-radius: 2px;
-  transition: border-color 0.15s;
+  transition: border-color 0.15s, transform 0.15s;
+  animation: fadeInUp 0.18s ease;
 }
-.item:hover { border-color: var(--border-strong); }
+.item:hover {
+  border-color: var(--border-strong);
+  transform: scale(1.005);
+}
 
 .categoryDot {
   width: 8px;
@@ -79,7 +83,10 @@
   opacity: 0;
   transition: opacity 0.15s;
 }
-.item:hover .actions { opacity: 1; }
+.item:hover .actions,
+.item:focus-within .actions {
+  opacity: 1;
+}
 
 .editBtn,
 .deleteBtn {
@@ -119,7 +126,10 @@
   background: rgba(239, 68, 68, 0.1) !important;
 }
 
-@media (max-width: 480px) {
+@media (hover: none), (max-width: 640px) {
   .actions { opacity: 1; }
+}
+
+@media (max-width: 480px) {
   .note { max-width: 100px; }
 }
